@@ -7,6 +7,8 @@ on:
     paths:
       - 'spec/dash-json.bs'
       - 'spec/dash-json.md'
+      - 'spec/*.inc.md'
+      - 'spec/defaults.include'
       - 'spec/Images/**'
       - '.github/workflows/build-pr.yml'
 

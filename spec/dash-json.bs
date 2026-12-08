@@ -2,18 +2,31 @@
 Revision: 0.1
 Title: JSON Representation of DASH MPD
 Status: LD
+Repository: Dash-Industry-Forum/dash-json-schema
 Shortname: dash-json
 URL: https://dash-industry-forum.github.io/dash-json-schema/
 Group: dashif
-Issue Tracking: dash-json-schema issues https://github.com/Dash-Industry-Forum/dash-json-schema/issues
-Repository: https://github.com/Dash-Industry-Forum/dash-json-schema GitHub
+Editor: Thasso Griebel, Castlabs
+Abstract: Defines a deterministic, schema-driven JSON representation of the MPEG-DASH Media Presentation Description (MPD) with round-trip fidelity to the XML form, including a JSON Schema derived from the MPD XSD, a JSON representation of MPD Patch, and remote element loading (XLink).
 
-!Contributor: Thasso Griebel
-!Key Word: MPD, JSON, JSON Schema, MPD Patch, XLink
-!Related Features:
+!Issue Tracking: <a href="https://github.com/Dash-Industry-Forum/dash-json-schema/issues" target="_blank">Currently open issues</a><br><a href="https://github.com/Dash-Industry-Forum/dash-json-schema/issues/new" target="_blank">File a new issue</a>
+!Document Status: <strong>Working Draft 0.1</strong>.<br><small>See <a href="#document-status">Appendix C: Document Status</a> for versioning and workflow.</small>
+!Contributors: Contributors are maintained via GitHub pull requests to the <a href="https://github.com/Dash-Industry-Forum/dash-json-schema">dash-json-schema repository</a>.
+!Contributing: See <a href="#contributing">Appendix C: Contributing and Reviewing</a>.
+!Key Words: MPD, JSON, JSON Schema, MPD Patch, XLink
 Complain About: mixed-indents no
+Local Boilerplate: defaults yes
+Boilerplate: repository-issue-tracking off
+</pre>
+
+<pre class=include>
+path: ipr.inc.md
 </pre>
 
 <pre class=include>
 path: dash-json.md
+</pre>
+
+<pre class=include>
+path: status.inc.md
 </pre>
