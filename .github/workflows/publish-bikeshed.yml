@@ -7,6 +7,8 @@ on:
     paths:
       - 'spec/dash-json.bs'
       - 'spec/dash-json.md'
+      - 'spec/*.inc.md'
+      - 'spec/defaults.include'
       - 'spec/Images/**'
       - '.github/workflows/publish-bikeshed.yml'
   workflow_dispatch:
@@ -16,6 +18,11 @@ permissions:
   contents: read
   pages: write
   id-token: write
+
+# Only one Pages deployment at a time; a newer push supersedes a running one.
+concurrency:
+  group: pages
+  cancel-in-progress: true
 
 jobs:
   build:
