@@ -463,6 +463,18 @@
     "EventType": {
       "type": "object",
       "properties": {
+        "SelectionInfo": {
+          "$ref": "#/$defs/SelectionInfoType"
+        },
+        "ServiceDescription": {
+          "$ref": "#/$defs/ServiceDescriptionType"
+        },
+        "InsertPresentation": {
+          "$ref": "#/$defs/AlternativeMPDEventType"
+        },
+        "ReplacePresentation": {
+          "$ref": "#/$defs/AlternativeMPDReplaceEventType"
+        },
         "SupplementalProperty": {
           "type": "array",
           "items": {

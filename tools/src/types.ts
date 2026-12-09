@@ -176,6 +176,11 @@ export interface XSDUnion {
 
 export interface XSDSequence {
     elements: XSDElement[]
+    /**
+     * Kinds of particle (element, choice, group, sequence) in the order of their first
+     * occurrence in the xs:sequence. Exact when the particles of each kind are contiguous.
+     */
+    particleOrder?: Array<'element' | 'choice' | 'group' | 'sequence'>
     choices: XSDChoice[]
     groups: XSDGroupRef[]
     sequences: XSDSequence[]
