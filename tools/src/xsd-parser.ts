@@ -508,6 +508,17 @@ export class XSDParser {
             }
         }
 
+        // The parser keeps tag names in the order of their first occurrence
+        const kinds: Record<string, 'element' | 'choice' | 'group' | 'sequence'> = {
+            'xs:element': 'element',
+            'xs:choice': 'choice',
+            'xs:group': 'group',
+            'xs:sequence': 'sequence',
+        }
+        sequence.particleOrder = Object.keys(node)
+            .filter(key => key in kinds)
+            .map(key => kinds[key])
+
         return sequence
     }
 
