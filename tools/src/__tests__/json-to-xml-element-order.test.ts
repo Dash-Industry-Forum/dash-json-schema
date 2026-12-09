@@ -372,6 +372,30 @@ describe('JsonToXmlConverter element order', () => {
         })
     })
 
+    describe('Repeated extension elements', () => {
+        it('should emit every item of an extension array at the wildcard position', () => {
+            const xml = converter.convert({
+                '$ns': { 'urn:example:vendor': 'vendor' },
+                'profiles': 'urn:mpeg:dash:profile:isoff-on-demand:2011',
+                'minBufferTime': 'PT2S',
+                'Period': [{
+                    'id': 'p0',
+                    'AdaptationSet': [{
+                        'Representation': [{ 'id': 'v1', 'bandwidth': 1000000 }],
+                        'vendor': { 'Item': ['one', 'two'] },
+                        'Role': [{ 'schemeIdUri': 'urn:mpeg:dash:role:2011', 'value': 'main' }],
+                        'id': 1,
+                    }],
+                }],
+            })
+
+            expectInOrder(xml, [
+                '<AdaptationSet', '<vendor:Item>one</vendor:Item>', '<vendor:Item>two</vendor:Item>',
+                '<Role', '<Representation',
+            ])
+        })
+    })
+
     describe('Unknown content', () => {
         it('should keep the position of DASH child elements unknown to the schema type', () => {
             const xml = converter.convert({
