@@ -1,21 +1,32 @@
 # Appendix C: Document Status # {#document-status}
 
-## Living Document ## {#living-document}
+## Community Review ## {#community-review}
 
-This document is published as a <b>Living Document</b> (LD). A Living Document
-is continuously updated as new content is added, issues are resolved, and the
-technical community provides feedback. It does not represent a final, approved
-specification.
+This document is published for <b>Community Review</b> (CR). The current
+document is <b>version 0.9</b>, published on December 9, 2026. It is technically
+stable, but the public is invited to provide comments to improve its details. It
+does not represent a final, approved specification.
 
-The current status of the document is indicated by its revision number:
+The Community Review period is open from <b>December 9, 2026, through
+February 28, 2027</b>. Comments may be submitted on the technologies themselves,
+specific features, or other aspects of the document, using the
+[dash-json-schema issue tracker](https://github.com/Dash-Industry-Forum/dash-json-schema/issues).
 
-- <b>Working Draft (0.x)</b>: Content is being drafted and reviewed by the
-    DASH-IF Technical Working Group. The document is open for community feedback
-    but has not yet been formally approved.
-- <b>WG Review (0.8.x-wgr)</b>: The Working Group has completed its internal
-    review and the document is open for broader community review.
-- <b>Community Review (0.9.x-pr)</b>: The document is open for public comment
-    before final approval (public review).
+Once the comments from Community Review are addressed, the document will be
+published as a DASH-IF Candidate Technical Specification and may be submitted to
+ETSI for publication. The Community Review version is published temporarily and
+will be replaced by that version.
+
+The status of the document is indicated by its revision number:
+
+- <b>Working Draft (0.1 to 0.7)</b>: Content is being drafted and reviewed by
+    the DASH-IF Technical Working Group. The document is open for community
+    feedback but has not yet been formally approved.
+- <b>WG Review (0.8.x)</b>: The document is under internal review by the
+    Working Group before it is released for Community Review.
+- <b>Community Review (0.9)</b>: The document is technically stable and open
+    for public comment before final approval. <b>This is the current status of
+    this document.</b>
 - <b>Approved (1.x)</b>: The document has been formally approved by DASH-IF and
     represents a stable specification. Only approved versions use revision
     numbers 1.0 and above.

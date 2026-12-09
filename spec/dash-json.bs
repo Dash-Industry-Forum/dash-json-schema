@@ -1,7 +1,8 @@
 <pre class="metadata">
-Revision: 0.1
+Revision: 0.9
 Title: JSON Representation of DASH MPD
-Status: LD
+Status: CR
+Date: 2026-12-09
 Repository: Dash-Industry-Forum/dash-json-schema
 Shortname: dash-json
 URL: https://dash-industry-forum.github.io/dash-json-schema/
@@ -9,8 +10,9 @@ Group: dashif
 Editor: Thasso Griebel, Castlabs
 Abstract: Defines a deterministic, schema-driven JSON representation of the MPEG-DASH Media Presentation Description (MPD) with round-trip fidelity to the XML form, including a JSON Schema derived from the MPD XSD, a JSON representation of MPD Patch, and remote element loading (XLink).
 
+!Disclaimer: This document is technically stable, but the public is invited to provide comments to improve its details. Community Review documents are published on the DASH-IF WG website to obtain feedback from the industry on tools and features documented for improved interoperability. Comments may be submitted on the technologies themselves, specific features, or other aspects of each document. These documents are published temporarily for Community Review and will be replaced by a full version after the commenting period has closed and the comments have been addressed. Community Review documents may also be published as Change Requests to existing specifications. This document is open for Community Review from December 9, 2026, through February 28, 2027. Once the comments from Community Review are addressed, the document will be published as a DASH-IF Candidate Technical Specification and may be submitted to ETSI for publication. Please submit feedback using the GitHub issue tracker: <a href="https://github.com/Dash-Industry-Forum/dash-json-schema/issues" target="_blank">https://github.com/Dash-Industry-Forum/dash-json-schema/issues</a>.
 !Issue Tracking: <a href="https://github.com/Dash-Industry-Forum/dash-json-schema/issues" target="_blank">Currently open issues</a><br><a href="https://github.com/Dash-Industry-Forum/dash-json-schema/issues/new" target="_blank">File a new issue</a>
-!Document Status: <strong>Working Draft 0.1</strong>.<br><small>See <a href="#document-status">Appendix C: Document Status</a> for versioning and workflow.</small>
+!Document Status: <strong>Community Review 0.9</strong>, open for comments from December 9, 2026, through February 28, 2027.<br><small>See <a href="#document-status">Appendix C: Document Status</a> for versioning and workflow.</small>
 !Contributors: Contributors are maintained via GitHub pull requests to the <a href="https://github.com/Dash-Industry-Forum/dash-json-schema">dash-json-schema repository</a>.
 !Contributing: See <a href="#contributing">Appendix C: Contributing and Reviewing</a>.
 !Key Words: MPD, JSON, JSON Schema, MPD Patch, XLink
