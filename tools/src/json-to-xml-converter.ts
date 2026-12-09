@@ -574,6 +574,9 @@ export class JsonToXmlConverter {
                         if (isExtAttr || (isAttributeNs && this.isPrimitiveValue(extValue))) {
                             // XML attribute
                             result[`@_${prefixedKey}`] = this.valueToString(extValue)
+                        } else if (Array.isArray(extValue)) {
+                            // Repeated extension elements (one element per array item)
+                            result[prefixedKey] = this.buildExtensionArray(extValue, namespaces, key, extKey)
                         } else if (this.isPrimitiveValue(extValue)) {
                             // Text-only extension element
                             result[prefixedKey] = { '#text': this.valueToString(extValue) }
@@ -588,6 +591,13 @@ export class JsonToXmlConverter {
                 // Determine if this should be an attribute or element
                 // In extension context, also check the $ns attributes list
                 let isAttribute = this.shouldBeAttribute(key, value, currentPrefix, currentElementName)
+                if (currentPrefix && Array.isArray(value) &&
+                    !this.getExtensionAttributes(currentPrefix, namespaces).includes(key)) {
+                    // In extension content an array is always repeated child elements,
+                    // never a space-separated list (that rule is for DASH list types only)
+                    result[`${currentPrefix}:${key}`] = this.buildExtensionArray(value, namespaces, currentPrefix, key)
+                    continue
+                }
                 if (currentPrefix && !isAttribute && this.isPrimitiveValue(value)) {
                     // Check if this key is listed as an extension attribute in $ns
                     const extAttrList = this.getExtensionAttributes(currentPrefix, namespaces)
@@ -618,6 +628,26 @@ export class JsonToXmlConverter {
 
         // Primitives - return as-is
         return json
+    }
+
+    /**
+     * Build repeated extension elements from an array value.
+     * Each item becomes its own element: primitives as text-only elements,
+     * objects as complex elements.
+     */
+    private buildExtensionArray(
+        items: unknown[],
+        namespaces: NamespaceMap,
+        prefix: string,
+        elementName: string
+    ): unknown[] {
+        return items.map(item => {
+            const itemType = typeof item
+            if (itemType === 'string' || itemType === 'number' || itemType === 'boolean') {
+                return { '#text': this.valueToString(item) }
+            }
+            return this.buildXmlStructure(item, namespaces, prefix, elementName)
+        })
     }
 
     // Known DASH elements that have primitive string/number content but are XML elements (not attributes)
