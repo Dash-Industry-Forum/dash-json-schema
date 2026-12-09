@@ -1,0 +1,20 @@
+{
+  "description": "Tests that may be skipped in CI. Any other skipped, pending or todo test fails the Tool tests job. Each entry needs a reason.",
+  "permitted": [
+    {
+      "file": "src/__tests__/patch-tools.test.ts",
+      "name": "should convert real-world XML patch to JSON",
+      "reason": "Needs manifest.mpd, patch.mpp and manifest.json in tools/tmp, which are not part of the repository."
+    },
+    {
+      "file": "src/__tests__/patch-tools.test.ts",
+      "name": "should apply real-world patch to JSON MPD",
+      "reason": "Needs manifest.mpd, patch.mpp and manifest.json in tools/tmp, which are not part of the repository."
+    },
+    {
+      "file": "src/__tests__/patch-tools.test.ts",
+      "name": "should produce identical result via full pipeline (XML MPD → JSON → patch)",
+      "reason": "Needs manifest.mpd, patch.mpp and manifest.json in tools/tmp, which are not part of the repository."
+    }
+  ]
+}

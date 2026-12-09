@@ -188,6 +188,12 @@ function main(): void {
                 if (result.timing) {
                     console.log(`  Timing: MPD->JSON: ${result.timing.mpdToJson}ms, JSON->MPD: ${result.timing.jsonToMpd}ms, Compare: ${result.timing.comparison}ms`)
                 }
+                if (result.comparison?.lexicalDifferences) {
+                    console.log('  Note: values are equal, lexical forms differ (e.g. "1" vs "true", "5.0" vs "5")')
+                    if (options.showDiff) {
+                        result.comparison.lexicalDifferences.forEach(diff => console.log(`    ${diff}`))
+                    }
+                }
             }
 
             // Save intermediate files if requested
