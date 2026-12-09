@@ -3115,3 +3115,4 @@ which cannot start with `$` in the XSD.
 These keywords are informational markers in the JSON Schema. They are not part
 of the JSON Schema vocabulary but indicate to tooling which types support
 extension content.
+
