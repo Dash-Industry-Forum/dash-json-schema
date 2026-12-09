@@ -1,5 +1,8 @@
 # Appendix C: Document Status # {#document-status}
 
+<!-- Compatibility alias for links to the former section anchor. -->
+<div id="living-document"></div>
+
 ## Community Review ## {#community-review}
 
 This document is published for <b>Community Review</b> (CR). The current

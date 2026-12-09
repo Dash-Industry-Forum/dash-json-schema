@@ -5,7 +5,7 @@ Status: CR
 Date: 2026-12-09
 Repository: Dash-Industry-Forum/dash-json-schema
 Shortname: dash-json
-URL: https://dash-industry-forum.github.io/dash-json-schema/
+URL: https://dashif.org/dash-json-schema/
 Group: dashif
 Editor: Thasso Griebel, Castlabs
 Abstract: Defines a deterministic, schema-driven JSON representation of the MPEG-DASH Media Presentation Description (MPD) with round-trip fidelity to the XML form, including a JSON Schema derived from the MPD XSD, a JSON representation of MPD Patch, and remote element loading (XLink).
@@ -20,6 +20,14 @@ Complain About: mixed-indents no
 Local Boilerplate: defaults yes
 Boilerplate: repository-issue-tracking off
 </pre>
+
+<!-- Print only: keep the cover-page metadata on the first PDF page. -->
+<style>
+@media print {
+  .head dl { font-size: 0.86em; line-height: 1.3; margin-top: 0.8em; }
+  .head dt { margin-top: 0.25em; }
+}
+</style>
 
 <pre class=include>
 path: ipr.inc.md
