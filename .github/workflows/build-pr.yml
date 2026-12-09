@@ -4,6 +4,9 @@ on:
   pull_request:
     branches:
       - main
+      # Integration branch for Community Review resolutions. Pull requests
+      # against it are built for review; nothing is published from it.
+      - cr-resolutions
     paths:
       - 'spec/dash-json.bs'
       - 'spec/dash-json.md'
