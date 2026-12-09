@@ -744,10 +744,7 @@ export class JSONSchemaGenerator {
 
         // Add nested choices
         for (const choice of sequence.choices) {
-            const choiceSchema = this.generateChoiceSchema(choice)
-            if (choiceSchema.properties) {
-                Object.assign(properties, choiceSchema.properties)
-            }
+            this.addNestedChoiceToSchema(schema, properties, choice)
         }
 
         // Add group references
@@ -762,6 +759,56 @@ export class JSONSchemaGenerator {
 
         // Handle xs:any
         if (sequence.any && sequence.any.length > 0 && this.config.allowAdditionalProperties) {
+            this.addNamespaceSupport(schema, true, false)
+        }
+    }
+
+    /**
+     * Add the members of a choice nested in a sequence as properties.
+     *
+     * Every alternative becomes a property of the enclosing type and none is
+     * required. A member of a repeating choice (maxOccurs > 1 or unbounded)
+     * can occur once per repetition, so it maps to an array. Mutual
+     * exclusivity of the alternatives is not expressed.
+     */
+    private addNestedChoiceToSchema(
+        schema: JSONSchema,
+        properties: Record<string, JSONSchema>,
+        choice: XSDChoice,
+        parentMaxOccurs: number | 'unbounded' = 1
+    ): void {
+        const choiceMaxOccurs =
+            parentMaxOccurs === 'unbounded' || choice.maxOccurs === 'unbounded'
+                ? 'unbounded'
+                : parentMaxOccurs * (choice.maxOccurs ?? 1)
+
+        for (const element of choice.elements) {
+            const elemName = element.name || element.ref?.split(':').pop() || ''
+            if (!elemName) continue
+
+            const maxOccurs =
+                choiceMaxOccurs === 'unbounded' || element.maxOccurs === 'unbounded'
+                    ? 'unbounded'
+                    : choiceMaxOccurs * (element.maxOccurs ?? 1)
+            properties[elemName] = this.generateElementSchema(
+                choiceMaxOccurs === 1 ? element : { ...element, maxOccurs }
+            )
+        }
+
+        // Members are optional, so "required" entries are collected and dropped
+        for (const seq of choice.sequences) {
+            this.addSequenceToSchema(schema, properties, [], seq)
+        }
+
+        for (const nestedChoice of choice.choices) {
+            this.addNestedChoiceToSchema(schema, properties, nestedChoice, choiceMaxOccurs)
+        }
+
+        for (const group of choice.groups) {
+            this.addGroupToSchema(properties, [], group)
+        }
+
+        if (choice.any && choice.any.length > 0 && this.config.allowAdditionalProperties) {
             this.addNamespaceSupport(schema, true, false)
         }
     }

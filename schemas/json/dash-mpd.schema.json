@@ -475,6 +475,18 @@
             "$ref": "#/$defs/DescriptorType"
           }
         },
+        "SelectionInfo": {
+          "$ref": "#/$defs/SelectionInfoType"
+        },
+        "ServiceDescription": {
+          "$ref": "#/$defs/ServiceDescriptionType"
+        },
+        "InsertPresentation": {
+          "$ref": "#/$defs/AlternativeMPDEventType"
+        },
+        "ReplacePresentation": {
+          "$ref": "#/$defs/AlternativeMPDReplaceEventType"
+        },
         "$value": {
           "type": "string"
         },
