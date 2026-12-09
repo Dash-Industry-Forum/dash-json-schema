@@ -1112,8 +1112,16 @@ export class MPDConverter {
             }
 
             // Schema-driven number check
-            if (this.shouldBeNumber(name, parentElement) && /^-?\d+\.?\d*$/.test(value)) {
-                return parseFloat(value)
+            // Accepts the XSD float/double lexical forms: optional sign, optional fraction, leading-dot
+            // mantissa (".5") and exponent ("1.5E1", "1e-3"). INF, -INF and NaN are
+            // deliberately not matched and stay strings (pending issue #22).
+            if (this.shouldBeNumber(name, parentElement) && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) {
+                const parsed = parseFloat(value)
+                // Out-of-range literals (e.g. "1E400") have no finite JSON number; left unchanged
+                // like INF (pending issue #22)
+                if (Number.isFinite(parsed)) {
+                    return parsed
+                }
             }
         }
 

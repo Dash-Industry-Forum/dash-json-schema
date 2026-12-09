@@ -55,6 +55,9 @@ export class SchemaAnalyzer {
     private nonArrayElements = new Map<string, Set<string>>()  // parentDef -> set of non-array child elements
     private simpleContentElements = new Set<string>()
     private elementPropertyTypes = new Map<string, Map<string, TypeInfo>>()
+    // Property types of anonymous (inline) complex types, keyed by the element name that
+    // declares them (e.g. PR, FCS, S). They have no $defs entry of their own.
+    private anonymousElementPropertyTypes = new Map<string, Map<string, TypeInfo>>()
     private resolvedDefs = new Map<string, SchemaProperty>()
     private elementPropertyNames = new Map<string, Set<string>>()  // element name -> property names of its type
     private allPropertyNames = new Set<string>()
@@ -220,6 +223,9 @@ export class SchemaAnalyzer {
                 this.recordElementProperties(propName, Object.keys(childSchema.properties))
             }
 
+            // Register anonymous (inline) complex types under their element name
+            this.registerAnonymousType(propName, propSchema)
+
             // Track array elements globally
             if (typeInfo.jsonType === 'array') {
                 this.arrayElements.add(propName)
@@ -277,6 +283,31 @@ export class SchemaAnalyzer {
         }
 
         this.elementPropertyTypes.set(defName, propertyTypes)
+    }
+
+    /**
+     * Register the property types of an anonymous (inline) complex type under the name of
+     * the element that declares it, so attribute lookups for that element resolve to its
+     * own declarations rather than to a same-named attribute of an unrelated definition.
+     */
+    private registerAnonymousType(elementName: string, propSchema: SchemaProperty): void {
+        // Named types ($ref) are covered by elementPropertyTypes
+        const inline = propSchema.type === 'array' ? propSchema.items : propSchema
+        if (!inline || inline.$ref || !inline.properties) return
+
+        let types = this.anonymousElementPropertyTypes.get(elementName)
+        if (!types) {
+            types = new Map<string, TypeInfo>()
+            this.anonymousElementPropertyTypes.set(elementName, types)
+        }
+
+        for (const [name, schema] of Object.entries(inline.properties)) {
+            if (!types.has(name)) {
+                types.set(name, this.extractTypeInfo(this.resolveRefs(schema)))
+            }
+            // Anonymous types may nest
+            this.registerAnonymousType(name, schema)
+        }
     }
 
     /**
@@ -416,6 +447,12 @@ export class SchemaAnalyzer {
                 if (propTypes?.has(attributeName)) {
                     return propTypes.get(attributeName)!
                 }
+            }
+
+            // Element declared with an anonymous (inline) complex type
+            const anonymousTypes = this.anonymousElementPropertyTypes.get(parentElement)
+            if (anonymousTypes?.has(attributeName)) {
+                return anonymousTypes.get(attributeName)!
             }
         }
 
