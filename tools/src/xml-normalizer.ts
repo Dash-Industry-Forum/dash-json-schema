@@ -80,7 +80,10 @@ export class XmlNormalizer {
     private loadSchema(): void {
         try {
             const schemaPath = this.config.jsonSchemaPath
-            if (!schemaPath || !fs.existsSync(schemaPath)) return
+            if (!schemaPath || !fs.existsSync(schemaPath)) {
+                this.warnNoTypes(schemaPath)
+                return
+            }
             const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf-8'))
             if (schema && typeof schema.$ref === 'string' && schema.$defs) {
                 this.schemaDefs = schema.$defs
@@ -89,7 +92,19 @@ export class XmlNormalizer {
         } catch {
             this.schemaDefs = null
             this.documentSchema = undefined
+            this.warnNoTypes(this.config.jsonSchemaPath)
         }
+    }
+
+    /**
+     * Without the JSON Schema the comparison falls back to lists of attribute
+     * names and is less exact. Say so once per normalizer.
+     */
+    private warnNoTypes(schemaPath: string | undefined): void {
+        console.warn(
+            `Round-trip comparison: JSON Schema ${schemaPath ? `"${schemaPath}" ` : ''}not available; ` +
+            'values are compared by attribute name, not by schema type.'
+        )
     }
 
     /**
@@ -225,7 +240,9 @@ export class XmlNormalizer {
                 continue
             } else {
                 // Child element
-                elements.push([key, this.normalizeNode(value, this.elementSchema(schema, key))])
+                // Content in another namespace has no DASH type, whatever its local name
+                const childSchema = this.isForeignElement(key, value) ? undefined : this.elementSchema(schema, key)
+                elements.push([key, this.normalizeNode(value, childSchema)])
             }
         }
 
@@ -384,6 +401,20 @@ export class XmlNormalizer {
     /**
      * Get the schema of a child element (the item schema for repeated elements)
      */
+    /**
+     * True for an element with a namespace prefix or with a default-namespace
+     * declaration other than the DASH MPD namespace.
+     */
+    private isForeignElement(name: string, value: unknown): boolean {
+        if (name.includes(':')) return true
+        const nodes = Array.isArray(value) ? value : [value]
+        return nodes.some(node =>
+            typeof node === 'object' && node !== null &&
+            typeof (node as Record<string, unknown>)['@_xmlns'] === 'string' &&
+            (node as Record<string, unknown>)['@_xmlns'] !== 'urn:mpeg:dash:schema:mpd:2011'
+        )
+    }
+
     private elementSchema(parent: SchemaNode | undefined, name: string): SchemaNode | undefined {
         const child = this.resolveSchema(parent?.properties?.[name])
         return child?.type === 'array' ? this.resolveSchema(child.items) : child
@@ -422,11 +453,11 @@ export class XmlNormalizer {
             case 'integer':
                 return this.canonicalInteger(value)
             case 'number':
-                return this.canonicalDecimal(value)
+                return this.canonicalDouble(value)
             case 'integer-list':
                 return value.split(/\s+/).map(item => this.canonicalInteger(item)).join(' ')
             case 'number-list':
-                return value.split(/\s+/).map(item => this.canonicalDecimal(item)).join(' ')
+                return value.split(/\s+/).map(item => this.canonicalDouble(item)).join(' ')
         }
     }
 
@@ -436,6 +467,21 @@ export class XmlNormalizer {
      */
     private canonicalInteger(value: string): string {
         return /^[+-]?\d+$/.test(value) ? BigInt(value).toString() : value
+    }
+
+    /**
+     * Canonical form of an xs:double or xs:float value. The value space is the
+     * set of IEEE 754 doubles, so two literals that denote the same double are
+     * equal ("0.1" and "0.1000000000000000055"). A literal outside the finite
+     * range keeps its exact decimal form. "INF", "-INF", "NaN" stay unchanged.
+     */
+    private canonicalDouble(value: string): string {
+        const decimal = this.canonicalDecimal(value)
+        if (decimal === value && !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) {
+            return value
+        }
+        const double = Number(value)
+        return Number.isFinite(double) ? String(double === 0 ? 0 : double) : decimal
     }
 
     /**

@@ -181,6 +181,29 @@ describe('Round-trip comparison without loss of precision', () => {
         })
     })
 
+    describe('Review findings', () => {
+        const normalizer = new XmlNormalizer()
+        const wrap = (content: string) => mpd('', content)
+
+        it('should treat two literals of the same double as equal', () => {
+            const a = wrap('<SegmentTemplate availabilityTimeOffset="0.1000000000000000055" media="v-$Number$.m4s" duration="2"/>')
+            const b = wrap('<SegmentTemplate availabilityTimeOffset="0.1" media="v-$Number$.m4s" duration="2"/>')
+            expect(normalizer.compare(a, b).equal).toBe(true)
+        })
+
+        it('should treat different doubles as different', () => {
+            const a = wrap('<SegmentTemplate availabilityTimeOffset="0.1" media="v-$Number$.m4s" duration="2"/>')
+            const b = wrap('<SegmentTemplate availabilityTimeOffset="0.10000000000000002" media="v-$Number$.m4s" duration="2"/>')
+            expect(normalizer.compare(a, b).equal).toBe(false)
+        })
+
+        it('should not apply DASH types to an element that redeclares the default namespace', () => {
+            const a = wrap('<SupplementalProperty schemeIdUri="urn:example:p"><SegmentTimeline xmlns="urn:example:e"><S t="01"/></SegmentTimeline></SupplementalProperty>')
+            const b = wrap('<SupplementalProperty schemeIdUri="urn:example:p"><SegmentTimeline xmlns="urn:example:e"><S t="1"/></SegmentTimeline></SupplementalProperty>')
+            expect(normalizer.compare(a, b).equal).toBe(false)
+        })
+    })
+
     describe('Without type information', () => {
         const untyped = new XmlNormalizer({ jsonSchemaPath: undefined })
 
