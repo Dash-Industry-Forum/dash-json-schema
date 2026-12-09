@@ -1,0 +1,85 @@
+name: Tool tests
+
+# Runs the tests of the TypeScript reference tools for pull requests.
+# It builds nothing for publication and deploys nothing: the specification
+# is published only by publish-bikeshed.yml on pushes to main.
+
+on:
+  pull_request:
+    branches:
+      - main
+      - cr-resolutions
+    paths:
+      - 'tools/**'
+      - 'schemas/**'
+      - 'test-vectors/**'
+      - '.github/workflows/test-tools.yml'
+      - '.github/tool-tests/**'
+
+# The event is pull_request, not pull_request_target: for a pull request from
+# a fork the token is read-only and no secrets are available. The job needs
+# and uses no secrets.
+permissions:
+  contents: read
+
+concurrency:
+  group: tool-tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools
+
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: '22.12.0'
+
+    - name: Install xmllint
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends libxml2-utils
+        xmllint --version
+
+    # npm ci installs exactly what tools/package-lock.json records and fails
+    # if package.json and the lockfile disagree. Install scripts are not run.
+    - name: Install dependencies from the lockfile
+      run: npm ci --ignore-scripts --no-audit --no-fund
+
+    - name: Type check
+      run: npx tsc --noEmit
+
+    - name: Run tests
+      id: vitest
+      continue-on-error: true
+      run: >
+        npx vitest run
+        --reporter=default
+        --reporter=json --outputFile.json=test-results/results.json
+        --reporter=junit --outputFile.junit=test-results/junit.xml
+
+    # Fails the job if a test failed, if a test was skipped that is not listed
+    # in .github/tool-tests/permitted-skips.json, or if there are no results.
+    - name: Summarise results
+      if: always()
+      run: >
+        node ../.github/tool-tests/summarise.js
+        test-results/results.json
+        ../.github/tool-tests/permitted-skips.json
+        test-results/summary.md
+
+    - name: Upload test results
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: tool-test-results
+        path: tools/test-results/
+        if-no-files-found: warn
