@@ -84,9 +84,9 @@ meaning.
 Examples in this document are abbreviated unless they are presented as complete
 examples. An abbreviated example shows only the properties relevant to the point
 being illustrated; attributes and elements that the MPD XSD requires, such as
-`profiles` and `minBufferTime` on the MPD, may be omitted, and an ellipsis
-(`...`) marks omitted content. Abbreviated examples are therefore not expected
-to validate against the JSON Schema. Complete examples validate.
+`profiles` and `minBufferTime` on the MPD, can be absent. In XML examples an
+ellipsis (`...`) marks omitted content. Abbreviated examples are therefore not
+expected to validate against the JSON Schema. Complete examples validate.
 
 # Terms and Definitions # {#terms-and-definitions}
 
