@@ -107,6 +107,62 @@ function collectReachableDefs(root: JSONSchema): Set<string> {
     return reachable
 }
 
+type OrderedNode = Record<string, unknown>
+
+function orderedTag(node: OrderedNode): string {
+    return Object.keys(node).find((key) => key !== ':@')!
+}
+
+function orderedAttr(node: OrderedNode, name: string): string | undefined {
+    return (node[':@'] as Record<string, string> | undefined)?.[`@_${name}`]
+}
+
+/**
+ * Child element names of an XSD complex type in content-model order, read from
+ * a document-order parse of the XSD (independent of the generator's parser).
+ * The content of the base type of an extension comes first.
+ */
+function contentModelOrder(
+    nodes: OrderedNode[],
+    types: Map<string, OrderedNode[]>,
+    out: string[] = []
+): string[] {
+    for (const node of nodes) {
+        const tag = orderedTag(node)
+        const children = node[tag] as OrderedNode[]
+        if (tag === 'xs:element') {
+            const name = orderedAttr(node, 'name') ?? orderedAttr(node, 'ref')
+            if (name) out.push(localName(name))
+        } else if (tag === 'xs:extension') {
+            const base = types.get(localName(orderedAttr(node, 'base') ?? ''))
+            if (base) contentModelOrder(base, types, out)
+            contentModelOrder(children, types, out)
+        } else if (['xs:sequence', 'xs:choice', 'xs:all', 'xs:complexContent', 'xs:restriction'].includes(tag)) {
+            contentModelOrder(children, types, out)
+        }
+    }
+    return out
+}
+
+/**
+ * Child element property names of a schema type in schema order, following
+ * $ref and allOf in order. Attributes and the "$" properties are left out.
+ */
+function schemaElementOrder(schema: JSONSchema, root: JSONSchema, out: string[] = []): string[] {
+    if (schema.$ref) {
+        const target = root.$defs?.[schema.$ref.replace('#/$defs/', '')]
+        if (target) schemaElementOrder(target, root, out)
+    }
+    for (const sub of schema.allOf ?? []) {
+        schemaElementOrder(sub, root, out)
+    }
+    for (const [name, property] of Object.entries(schema.properties ?? {})) {
+        const isAttribute = (property as Record<string, unknown>)['x-xml-attribute'] === true
+        if (!name.startsWith('$') && !isAttribute && !out.includes(name)) out.push(name)
+    }
+    return out
+}
+
 function hasXmllint(): boolean {
     try {
         execSync('xmllint --version', { stdio: 'ignore' })
@@ -244,6 +300,35 @@ describe('MPD Schema Completeness', () => {
                 'EssentialProperty',
             ]
             expect(names.filter((name) => children.includes(name))).toEqual(children)
+        })
+
+        it('should list the child elements of every named complex type in content-model order', () => {
+            const ordered = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', preserveOrder: true })
+                .parse(fs.readFileSync(MPD_XSD, 'utf-8')) as OrderedNode[]
+            const schemaNode = ordered.find((node) => orderedTag(node) === 'xs:schema')!
+            const types = new Map<string, OrderedNode[]>()
+            for (const node of schemaNode['xs:schema'] as OrderedNode[]) {
+                if (orderedTag(node) === 'xs:complexType') {
+                    types.set(orderedAttr(node, 'name')!, node['xs:complexType'] as OrderedNode[])
+                }
+            }
+
+            const mismatches: string[] = []
+            let withChildren = 0
+            for (const [name, content] of types) {
+                const expected = contentModelOrder(content, types)
+                if (expected.length === 0) continue
+                withChildren++
+                const definition = schema.$defs?.[name]
+                const actual = definition ? schemaElementOrder(definition, schema) : []
+                if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+                    mismatches.push(`${name}: XSD ${expected.join(',')} | schema ${actual.join(',')}`)
+                }
+            }
+
+            // Guard against the walk silently finding nothing
+            expect(withChildren).toBeGreaterThan(20)
+            expect(mismatches).toEqual([])
         })
 
         it('should generate exactly the committed dash-mpd.schema.json, including property order', () => {
