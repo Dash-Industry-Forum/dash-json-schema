@@ -166,6 +166,36 @@ describe('Arrays in extension content', () => {
         })
     })
 
+    describe('Default namespace redeclaration', () => {
+        it('should keep repeated child elements of a default-namespace element separate', () => {
+            const xml = inProperty('<pro xmlns="urn:example:pro"><Item>a</Item><Item>b</Item></pro>')
+
+            const result = validator.validate(xml)
+            expect(result.comparison?.differences).toBeUndefined()
+            expect(result.success).toBe(true)
+
+            const regenerated = result.regeneratedMpd!
+            expect(count(regenerated, '<Item>')).toBe(2)
+            expect(regenerated).toContain('<Item>a</Item>')
+            expect(regenerated).toContain('<Item>b</Item>')
+            expect(regenerated).not.toContain('a b')
+        })
+    })
+
+    describe('Lower-case element names', () => {
+        it('should keep repeated lower-case elements separate and not write them as an attribute', () => {
+            const xml = inProperty('<ex:Info><ex:item>a</ex:item><ex:item>b</ex:item></ex:Info>')
+
+            const result = validator.validate(xml)
+            expect(result.comparison?.differences).toBeUndefined()
+            expect(result.success).toBe(true)
+
+            const regenerated = result.regeneratedMpd!
+            expect(count(regenerated, '<ex:item>')).toBe(2)
+            expect(regenerated).not.toContain('item="a b"')
+        })
+    })
+
     describe('JSON-authored documents', () => {
         function document(ns: unknown, ex: unknown): Record<string, unknown> {
             return {

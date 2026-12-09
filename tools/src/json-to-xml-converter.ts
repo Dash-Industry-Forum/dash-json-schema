@@ -537,6 +537,13 @@ export class JsonToXmlConverter {
                         for (const [extKey, extValue] of Object.entries(extensionContent)) {
                             if (extKey === this.config.textPropertyName) {
                                 elementContent['#text'] = this.valueToString(extValue)
+                            } else if (Array.isArray(extValue)) {
+                                // Repeated child elements (one element per array item)
+                                elementContent[extKey] = extValue.map(item =>
+                                    item !== null && typeof item === 'object'
+                                        ? this.buildXmlStructure(item, namespaces, null, extKey)
+                                        : { '#text': this.valueToString(item) }
+                                )
                             } else if (this.isPrimitiveValue(extValue)) {
                                 // Attribute or text-only child
                                 const firstChar = extKey.charAt(0)
