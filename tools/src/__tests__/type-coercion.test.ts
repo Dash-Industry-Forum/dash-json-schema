@@ -137,6 +137,9 @@ describe('Type coercion', () => {
             ['1e-3', 0.001],
             ['2.5E+2', 250],
             ['-1.5E1', -15],
+            ['+5', 5],
+            ['+1.5E1', 15],
+            ['+.5', 0.5],
             ['.5', 0.5],
             ['5.', 5],
             ['5.0', 5],
@@ -172,7 +175,7 @@ describe('Type coercion', () => {
             expect(lenientRoundTrip.validate(xml).success).toBe(true)
         })
 
-        it('should leave a literal outside the finite double range unchanged', () => {
+        it('should leave a literal outside the finite double range unchanged as a string (pending issue #22)', () => {
             const result = lenientConverter.convert(template('1E400'))
 
             expect(result.success).toBe(true)
