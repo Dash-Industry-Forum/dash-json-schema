@@ -48,6 +48,16 @@ export interface ConversionResult {
     error?: string
 }
 
+/** Child element order of a schema type, derived from the JSON Schema */
+interface ContentModel {
+    /** DASH child element name -> position in the content model */
+    order: Map<string, number>
+    /** DASH child element name -> schema of the child element */
+    children: Map<string, Record<string, unknown>>
+    /** Position of the xs:any (##other) wildcard among the child elements, -1 if none */
+    wildcardIndex: number
+}
+
 const DEFAULT_CONFIG: JsonToXmlConfig = {
     xmlDeclaration: true,
     indent: true,
@@ -70,6 +80,8 @@ export class JsonToXmlConverter {
     private ajv: Ajv2020
     private jsonSchema: Record<string, unknown> | null = null
     private schemaAnalyzer: SchemaAnalyzer | null = null
+    private orderSchema: Record<string, unknown> | null | undefined = undefined
+    private contentModels = new WeakMap<object, ContentModel>()
 
     constructor(config: Partial<JsonToXmlConfig> = {}) {
         this.config = { ...DEFAULT_CONFIG, ...config }
@@ -125,7 +137,7 @@ export class JsonToXmlConverter {
         const namespaces = this.collectNamespaces(json)
 
         // Step 2: Build the XML structure with proper attribute prefixes
-        const xmlStructure = this.buildXmlStructure(json, namespaces, null, 'MPD')
+        const xmlStructure = this.buildXmlStructure(json, namespaces, null, 'MPD', this.getOrderSchema())
 
         // Step 3: Wrap in MPD root element with namespace declarations
         const mpdStructure = this.wrapWithMPD(xmlStructure as Record<string, unknown>, namespaces)
@@ -487,7 +499,8 @@ export class JsonToXmlConverter {
         json: unknown,
         namespaces: NamespaceMap,
         currentPrefix: string | null,
-        currentElementName: string | null
+        currentElementName: string | null,
+        currentSchema: Record<string, unknown> | null = null
     ): unknown {
         if (json === null || json === undefined) {
             return json
@@ -495,13 +508,17 @@ export class JsonToXmlConverter {
 
         // Handle arrays - recurse into each item
         if (Array.isArray(json)) {
-            return json.map(item => this.buildXmlStructure(item, namespaces, currentPrefix, currentElementName))
+            return json.map(item => this.buildXmlStructure(item, namespaces, currentPrefix, currentElementName, currentSchema))
         }
 
         // Handle objects
         if (typeof json === 'object') {
             const obj = json as Record<string, unknown>
             const result: Record<string, unknown> = {}
+            // Content model of the current DASH element (child element order per XSD sequence)
+            const contentModel = currentPrefix === null ? this.getContentModel(currentSchema) : null
+            // Keys in `result` that are extension (other-namespace) child elements
+            const extensionElementKeys = new Set<string>()
 
             for (const [key, value] of Object.entries(obj)) {
                 // Skip $ns - these become xmlns attributes on the root
@@ -558,6 +575,7 @@ export class JsonToXmlConverter {
                         }
                         
                         result[key] = elementContent
+                        extensionElementKeys.add(key)
                         continue
                     }
                     
@@ -584,12 +602,15 @@ export class JsonToXmlConverter {
                         } else if (Array.isArray(extValue)) {
                             // Repeated extension elements (one element per array item)
                             result[prefixedKey] = this.buildExtensionArray(extValue, namespaces, key, extKey)
+                            extensionElementKeys.add(prefixedKey)
                         } else if (this.isPrimitiveValue(extValue)) {
                             // Text-only extension element
                             result[prefixedKey] = { '#text': this.valueToString(extValue) }
+                            extensionElementKeys.add(prefixedKey)
                         } else {
                             // Complex extension element (object with children/attributes)
                             result[prefixedKey] = this.buildXmlStructure(extValue, namespaces, key, extKey)
+                            extensionElementKeys.add(prefixedKey)
                         }
                     }
                     continue
@@ -625,12 +646,13 @@ export class JsonToXmlConverter {
                     if (currentPrefix && this.isPrimitiveValue(value)) {
                         result[elementName] = { '#text': this.valueToString(value) }
                     } else {
-                        result[elementName] = this.buildXmlStructure(value, namespaces, currentPrefix, key)
+                        const childSchema = contentModel?.children.get(key) ?? null
+                        result[elementName] = this.buildXmlStructure(value, namespaces, currentPrefix, key, childSchema)
                     }
                 }
             }
 
-            return result
+            return contentModel ? this.orderChildElements(result, contentModel, extensionElementKeys) : result
         }
 
         // Primitives - return as-is
@@ -655,6 +677,139 @@ export class JsonToXmlConverter {
             }
             return this.buildXmlStructure(item, namespaces, prefix, elementName)
         })
+    }
+
+    /**
+     * Load the JSON Schema used to determine child element order (lazy, never throws).
+     * Returns null if the schema is not available; element order then follows property order.
+     */
+    private getOrderSchema(): Record<string, unknown> | null {
+        if (this.orderSchema === undefined) {
+            this.orderSchema = null
+            try {
+                const schemaPath = this.config.jsonSchemaPath
+                if (schemaPath && fs.existsSync(schemaPath)) {
+                    this.orderSchema = JSON.parse(fs.readFileSync(schemaPath, 'utf-8'))
+                }
+            } catch {
+                this.orderSchema = null
+            }
+        }
+        return this.orderSchema ?? null
+    }
+
+    /**
+     * Get the content model (child element order) of a schema type.
+     *
+     * The JSON Schema is generated from the MPD XSD: element properties are listed in
+     * xs:sequence order and a complexContent extension is an `allOf` of the base type
+     * followed by the extension's own properties, so flattening `$ref`/`allOf` in order
+     * yields the XSD child element order including inherited content. The `x-xml-any`
+     * marker on a definition gives the position of its `xs:any namespace="##other"`
+     * wildcard (after that definition's own elements).
+     */
+    private getContentModel(schema: Record<string, unknown> | null): ContentModel | null {
+        if (!schema) {
+            return null
+        }
+        let model = this.contentModels.get(schema)
+        if (!model) {
+            model = { order: new Map(), children: new Map(), wildcardIndex: -1 }
+            this.collectContentModel(schema, model, new Set())
+            this.contentModels.set(schema, model)
+        }
+        return model
+    }
+
+    private collectContentModel(schema: Record<string, unknown>, model: ContentModel, visited: Set<object>): void {
+        if (!schema || typeof schema !== 'object' || visited.has(schema)) {
+            return
+        }
+        visited.add(schema)
+
+        if (typeof schema['$ref'] === 'string') {
+            const match = (schema['$ref'] as string).match(/^#\/\$defs\/(.+)$/)
+            const defs = this.getOrderSchema()?.['$defs'] as Record<string, Record<string, unknown>> | undefined
+            if (match && defs && defs[match[1]]) {
+                this.collectContentModel(defs[match[1]], model, visited)
+            }
+        }
+        if (Array.isArray(schema['allOf'])) {
+            for (const subSchema of schema['allOf'] as Record<string, unknown>[]) {
+                this.collectContentModel(subSchema, model, visited)
+            }
+        }
+        const properties = schema['properties']
+        if (properties && typeof properties === 'object') {
+            for (const [name, propSchema] of Object.entries(properties as Record<string, Record<string, unknown>>)) {
+                if (name === this.config.textPropertyName || !propSchema || typeof propSchema !== 'object') {
+                    continue
+                }
+                if (propSchema['x-xml-attribute'] === true || model.order.has(name)) {
+                    continue
+                }
+                model.order.set(name, model.order.size)
+                const items = propSchema['items']
+                const isArray = propSchema['type'] === 'array' && items && typeof items === 'object'
+                model.children.set(name, (isArray ? items : propSchema) as Record<string, unknown>)
+            }
+        }
+        if (schema['x-xml-any'] === true) {
+            model.wildcardIndex = model.order.size
+        }
+    }
+
+    /**
+     * Arrange child elements in the order defined by the content model.
+     *
+     * - Child elements known to the content model are emitted in content model order.
+     * - Everything else that is not an extension element (attributes, text content and
+     *   DASH child elements unknown to the content model) keeps its current position.
+     * - Extension (other-namespace) elements are emitted at the position of the
+     *   xs:any wildcard, i.e. after the DASH children that precede the wildcard in the
+     *   content model (for types without inherited content: after all DASH children),
+     *   keeping their relative order.
+     */
+    private orderChildElements(
+        result: Record<string, unknown>,
+        model: ContentModel,
+        extensionElementKeys: Set<string>
+    ): Record<string, unknown> {
+        const rank = (key: string): number | undefined =>
+            extensionElementKeys.has(key) ? undefined : model.order.get(key)
+
+        const keys = Object.keys(result)
+        const extensionKeys = keys.filter(key => extensionElementKeys.has(key))
+        const otherKeys = keys.filter(key => !extensionElementKeys.has(key))
+        const sortedKnown = otherKeys
+            .filter(key => rank(key) !== undefined)
+            .sort((a, b) => rank(a)! - rank(b)!)
+
+        let next = 0
+        const arranged = otherKeys.map(key => (rank(key) !== undefined ? sortedKnown[next++] : key))
+
+        if (extensionKeys.length > 0) {
+            let position = arranged.length
+            if (model.wildcardIndex >= 0) {
+                const following = arranged.findIndex(key => {
+                    const r = rank(key)
+                    return r !== undefined && r >= model.wildcardIndex
+                })
+                if (following >= 0) {
+                    position = following
+                }
+            }
+            arranged.splice(position, 0, ...extensionKeys)
+        }
+
+        if (arranged.every((key, index) => key === keys[index])) {
+            return result
+        }
+        const ordered: Record<string, unknown> = {}
+        for (const key of arranged) {
+            ordered[key] = result[key]
+        }
+        return ordered
     }
 
     // Known DASH elements that have primitive string/number content but are XML elements (not attributes)
