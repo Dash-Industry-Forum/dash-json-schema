@@ -703,6 +703,15 @@ export class MPDConverter {
                                     )
                                 }
                             }
+                            // Validate: check if the synthetic prefix collides with a DASH element or attribute name
+                            if (this.getSchemaAnalyzer().isDashPropertyName(localName)) {
+                                throw new Error(
+                                    `Default namespace redeclaration conflict: element name "${localName}" ` +
+                                    `would be used as a synthetic prefix for URI "${defaultNs}", ` +
+                                    `but "${localName}" is a DASH element or attribute name. ` +
+                                    `Refactor the XML to use explicit namespace prefixes.`
+                                )
+                            }
                             // Validate: check if the synthetic prefix collides with another namespace's prefix
                             for (const [existingUri, existingEntry] of Object.entries(this.collectedNamespaces)) {
                                 if (existingUri !== defaultNs && getNsPrefix(existingEntry) === localName) {
@@ -727,6 +736,16 @@ export class MPDConverter {
 
                 if (isExtension && (prefix || syntheticPrefix)) {
                     const effectivePrefix = prefix || syntheticPrefix!
+                    // Validate: a prefix must not collide with a DASH element or attribute name
+                    // defined at the object level where the prefix key would appear
+                    if (prefix && this.getSchemaAnalyzer().getElementPropertyNames(currentElementName)?.has(prefix)) {
+                        throw new Error(
+                            `Namespace prefix collision is not supported: prefix "${prefix}" ` +
+                            `(used for "${key}") collides with the DASH property "${prefix}" ` +
+                            `of element "${currentElementName}". ` +
+                            `Refactor the XML to use a prefix that is not a DASH element or attribute name.`
+                        )
+                    }
                     // Handle extension elements/attributes - group under prefix key
                     if (!extensionContent[effectivePrefix]) {
                         extensionContent[effectivePrefix] = {}

@@ -387,6 +387,176 @@ describe('Namespace Handling', () => {
             })
         })
 
+        describe('Prefix collision with DASH property names (XML to JSON)', () => {
+            const mpdWith = (rootAttrs: string, body: string) => `<?xml version="1.0"?>
+                <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" ${rootAttrs}
+                     profiles="urn:mpeg:dash:profile:isoff-live:2011" type="static"
+                     mediaPresentationDuration="PT10S" minBufferTime="PT2S">
+                    ${body}
+                </MPD>`
+
+            it('should reject a prefix that collides with a DASH attribute of the element it is used on (issue #30)', () => {
+                const xml = mpdWith('xmlns:id="urn:example:ext:2026"', `
+                    <Period id="p0">
+                        <AdaptationSet id="1" mimeType="video/mp4" codecs="avc1.64001f" id:flag="yes">
+                            <SegmentTemplate timescale="1000" duration="2000" media="v-$Number$.m4s" initialization="v-init.mp4"/>
+                            <Representation id="v1" bandwidth="1000000" width="1280" height="720"/>
+                        </AdaptationSet>
+                    </Period>`)
+
+                const result = mpdConverter.convert(xml)
+                expect(result.success).toBe(false)
+                expect(result.json).toBeUndefined()
+                expect(result.error).toContain('prefix collision')
+                expect(result.error).toContain('prefix "id"')
+                expect(result.error).toContain('DASH property "id"')
+                expect(result.error).toContain('element "AdaptationSet"')
+            })
+
+            it('should reject a prefix that collides with a DASH attribute of the MPD root', () => {
+                const xml = mpdWith('xmlns:type="urn:example:ext:2026" type:flag="yes"', '<Period id="p0"/>')
+
+                const result = mpdConverter.convert(xml)
+                expect(result.success).toBe(false)
+                expect(result.error).toContain('prefix collision')
+                expect(result.error).toContain('prefix "type"')
+                expect(result.error).toContain('element "MPD"')
+            })
+
+            it('should reject a prefix that collides with a DASH child element at the level of an extension element', () => {
+                const xml = mpdWith('xmlns:Period="urn:example:ext:2026"', `
+                    <Period id="p0"/>
+                    <Period:Info>value</Period:Info>`)
+
+                const result = mpdConverter.convert(xml)
+                expect(result.success).toBe(false)
+                expect(result.error).toContain('prefix collision')
+                expect(result.error).toContain('prefix "Period"')
+                expect(result.error).toContain('element "MPD"')
+            })
+
+            it('should accept a prefix that does not collide with a DASH property', () => {
+                const xml = mpdWith('xmlns:ext="urn:example:ext:2026" ext:flag="yes"', `
+                    <Period id="p0">
+                        <AdaptationSet id="1" mimeType="video/mp4" ext:flag="yes"/>
+                    </Period>
+                    <ext:Info>value</ext:Info>`)
+
+                const result = mpdConverter.convert(xml)
+                expect(result.success).toBe(true)
+                expect(result.json!['ext']).toEqual({ flag: 'yes', Info: 'value' })
+                const adaptationSet = (result.json!['Period'] as any[])[0]['AdaptationSet'][0]
+                expect(adaptationSet['id']).toBe(1)
+                expect(adaptationSet['ext']).toEqual({ flag: 'yes' })
+            })
+
+            it('should accept a prefix that is a DASH name only at a different object level', () => {
+                // The rule is level-specific: "Period" is a DASH element of MPD, but it is
+                // not a property of AdaptationSetType, where the prefix key appears here.
+                const xml = mpdWith('xmlns:Period="urn:example:ext:2026"', `
+                    <Period id="p0">
+                        <AdaptationSet id="1" mimeType="video/mp4" Period:flag="yes"/>
+                    </Period>`)
+
+                const result = mpdConverter.convert(xml)
+                expect(result.success).toBe(true)
+                const period = (result.json!['Period'] as any[])[0]
+                expect(period['id']).toBe('p0')
+                expect(period['AdaptationSet'][0]['Period']).toEqual({ flag: 'yes' })
+            })
+
+            it('should accept a declared but unused prefix that is a DASH name', () => {
+                // No prefix key appears in the JSON, so there is nothing to collide with
+                const xml = mpdWith('xmlns:id="urn:example:ext:2026"', '<Period id="p0"/>')
+
+                const result = mpdConverter.convert(xml)
+                expect(result.success).toBe(true)
+            })
+
+            it('should still reject prefix rebinding and URI aliasing', () => {
+                const rebinding = mpdConverter.convert(mpdWith('xmlns:ext="urn:example:ext1"',
+                    '<Period xmlns:ext="urn:example:ext2" id="p0"/>'))
+                expect(rebinding.success).toBe(false)
+                expect(rebinding.error).toContain('prefix rebinding')
+
+                const aliasing = mpdConverter.convert(mpdWith('xmlns:ext1="urn:example:ext"',
+                    '<Period xmlns:ext2="urn:example:ext" id="p0"/>'))
+                expect(aliasing.success).toBe(false)
+                expect(aliasing.error).toContain('URI aliasing')
+            })
+
+            it('should accept well-known prefixes used in real MPDs', () => {
+                const xml = mpdWith(
+                    'xmlns:cenc="urn:mpeg:cenc:2013" xmlns:mspr="urn:microsoft:playready" ' +
+                    'xmlns:xlink="http://www.w3.org/1999/xlink" ' +
+                    'xmlns:scte35="http://www.scte.org/schemas/35/2016" ' +
+                    'xmlns:dvb="urn:dvb:dash:dash-extensions:2014-1"', `
+                    <BaseURL dvb:priority="1" dvb:weight="1">https://example.com/</BaseURL>
+                    <Period id="p0" xlink:href="https://example.com/period.xml" xlink:actuate="onLoad">
+                        <EventStream schemeIdUri="urn:scte:scte35:2013:xml" timescale="90000">
+                            <Event presentationTime="0" duration="900000" id="1">
+                                <scte35:Signal><scte35:Binary>/DAlAAAAAAAAAP/wFAUAAAABf+/+AAAAAH4AKTLgAAEAAAAA</scte35:Binary></scte35:Signal>
+                            </Event>
+                        </EventStream>
+                        <AdaptationSet id="1" mimeType="video/mp4">
+                            <ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc"
+                                               cenc:default_KID="9eb4050d-e44b-4802-932e-27d75083e266"/>
+                            <ContentProtection schemeIdUri="urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95">
+                                <cenc:pssh>AAAAGHBzc2gAAAAA</cenc:pssh>
+                                <mspr:pro>AAAA</mspr:pro>
+                            </ContentProtection>
+                        </AdaptationSet>
+                    </Period>`)
+
+                const result = mpdConverter.convert(xml)
+                expect(result.error).toBeUndefined()
+                expect(result.success).toBe(true)
+                const prefixes = Object.values(result.json!['$ns'] as Record<string, unknown>)
+                    .map(entry => typeof entry === 'string' ? entry : (entry as { prefix: string }).prefix)
+                expect(prefixes.sort()).toEqual(['cenc', 'dvb', 'mspr', 'scte35', 'xlink'])
+            })
+        })
+
+        describe('defaultNs synthetic prefix collision (XML to JSON)', () => {
+            const descriptorWith = (rootAttrs: string, child: string) => `<?xml version="1.0"?>
+                <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" ${rootAttrs}
+                     profiles="test" minBufferTime="PT2S">
+                    <Period id="p0">
+                        <SupplementalProperty schemeIdUri="urn:test">${child}</SupplementalProperty>
+                    </Period>
+                </MPD>`
+
+            it('should accept a default namespace redeclaration whose element name is not a DASH name', () => {
+                const result = mpdConverter.convert(descriptorWith('', '<pro xmlns="urn:microsoft:playready">AAAA</pro>'))
+                expect(result.success).toBe(true)
+                expect(result.json!['$ns']).toEqual({ 'urn:microsoft:playready': { prefix: 'pro', defaultNs: true } })
+            })
+
+            it('should reject a synthetic prefix that collides with a DASH element name at any level', () => {
+                // "Label" is not a property of the descriptor type; the defaultNs rule is document-wide
+                const result = mpdConverter.convert(descriptorWith('', '<Label xmlns="urn:example:ext">text</Label>'))
+                expect(result.success).toBe(false)
+                expect(result.error).toContain('namespace redeclaration conflict')
+                expect(result.error).toContain('"Label"')
+                expect(result.error).toContain('DASH element or attribute name')
+            })
+
+            it('should reject a synthetic prefix that collides with a DASH attribute name', () => {
+                const result = mpdConverter.convert(descriptorWith('', '<bandwidth xmlns="urn:example:ext">text</bandwidth>'))
+                expect(result.success).toBe(false)
+                expect(result.error).toContain('namespace redeclaration conflict')
+                expect(result.error).toContain('"bandwidth"')
+            })
+
+            it('should reject a synthetic prefix that collides with another declared prefix', () => {
+                const result = mpdConverter.convert(descriptorWith('xmlns:pro="urn:example:other"',
+                    '<pro xmlns="urn:microsoft:playready">AAAA</pro>'))
+                expect(result.success).toBe(false)
+                expect(result.error).toContain('namespace redeclaration conflict')
+                expect(result.error).toContain('already used as a prefix')
+            })
+        })
+
         describe('Root-only $ns (JSON to XML)', () => {
             it('should warn on nested $ns in JSON input', () => {
                 const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})

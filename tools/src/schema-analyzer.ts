@@ -59,6 +59,8 @@ export class SchemaAnalyzer {
     // declares them (e.g. PR, FCS, S). They have no $defs entry of their own.
     private anonymousElementPropertyTypes = new Map<string, Map<string, TypeInfo>>()
     private resolvedDefs = new Map<string, SchemaProperty>()
+    private elementPropertyNames = new Map<string, Set<string>>()  // element name -> property names of its type
+    private allPropertyNames = new Set<string>()
 
     constructor(schemaPath: string) {
         this.schemaPath = schemaPath
@@ -102,6 +104,30 @@ export class SchemaAnalyzer {
         for (const [defName, defSchema] of Object.entries(this.schema.$defs)) {
             this.analyzeDefinition(defName, defSchema)
         }
+
+        // The root element (MPD) is typed by the schema's top-level $ref
+        if (this.schema.$ref) {
+            const rootDef = this.resolvedDefs.get(this.extractRefName(this.schema.$ref))
+            if (rootDef?.properties) {
+                this.recordElementProperties('MPD', Object.keys(rootDef.properties))
+            }
+        }
+    }
+
+    /**
+     * Record the property names defined for the type of an element.
+     * If an element name is used with more than one type, only the names
+     * common to all of them are kept.
+     */
+    private recordElementProperties(elementName: string, propertyNames: string[]): void {
+        for (const name of propertyNames) {
+            this.allPropertyNames.add(name)
+        }
+        const existing = this.elementPropertyNames.get(elementName)
+        this.elementPropertyNames.set(
+            elementName,
+            new Set(existing ? propertyNames.filter(name => existing.has(name)) : propertyNames)
+        )
     }
 
     /**
@@ -187,6 +213,15 @@ export class SchemaAnalyzer {
             const typeInfo = this.extractTypeInfo(resolvedProp)
 
             propertyTypes.set(propName, typeInfo)
+            this.allPropertyNames.add(propName)
+
+            // Track the property names of child elements (object or array of objects)
+            const childSchema = resolvedProp.type === 'array' && resolvedProp.items
+                ? this.resolveRefs(resolvedProp.items)
+                : resolvedProp
+            if (childSchema.properties) {
+                this.recordElementProperties(propName, Object.keys(childSchema.properties))
+            }
 
             // Register anonymous (inline) complex types under their element name
             this.registerAnonymousType(propName, propSchema)
@@ -429,6 +464,24 @@ export class SchemaAnalyzer {
         }
 
         return null
+    }
+
+    /**
+     * Get the property names (DASH child elements and attributes) defined for
+     * the type of an element, including inherited ones.
+     * Returns null if the element's type is not known from the schema.
+     */
+    getElementPropertyNames(elementName: string): Set<string> | null {
+        this.ensureInitialized()
+        return this.elementPropertyNames.get(elementName) ?? null
+    }
+
+    /**
+     * Check if a name is a DASH element or attribute name anywhere in the schema
+     */
+    isDashPropertyName(name: string): boolean {
+        this.ensureInitialized()
+        return this.allPropertyNames.has(name)
     }
 
     /**
