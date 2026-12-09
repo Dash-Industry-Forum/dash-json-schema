@@ -233,6 +233,27 @@ describe('MPD Schema Completeness', () => {
             expect(eventType.properties!['EssentialProperty'].type).toBe('array')
         })
 
+        it('should list the child elements of EventType in the order of the XSD content model', () => {
+            const names = Object.keys(schema.$defs!['EventType'].properties!)
+            const children = [
+                'SelectionInfo',
+                'ServiceDescription',
+                'InsertPresentation',
+                'ReplacePresentation',
+                'SupplementalProperty',
+                'EssentialProperty',
+            ]
+            expect(names.filter((name) => children.includes(name))).toEqual(children)
+        })
+
+        it('should generate exactly the committed dash-mpd.schema.json, including property order', () => {
+            const committed = fs.readFileSync(
+                path.join(__dirname, '..', '..', '..', 'schemas', 'json', 'dash-mpd.schema.json'),
+                'utf-8'
+            )
+            expect(JSON.stringify(schema)).toBe(JSON.stringify(JSON.parse(committed)))
+        })
+
         it('should make AlternativeMPDEventType and AlternativeMPDReplaceEventType reachable from the root', () => {
             const reachable = collectReachableDefs(schema)
             expect(reachable).toContain('EventType')

@@ -727,34 +727,42 @@ export class JSONSchemaGenerator {
         required: string[],
         sequence: XSDSequence
     ): void {
-        // Add elements
-        for (const element of sequence.elements) {
-            const elemName = element.name || element.ref?.split(':').pop() || ''
-            if (!elemName) continue
+        // Particles are added in content-model order, so that the property order of the
+        // generated schema follows the xs:sequence. Kinds that the parser did not record
+        // (older callers) follow in the historical order.
+        const order = [...(sequence.particleOrder ?? [])]
+        for (const kind of ['element', 'choice', 'group', 'sequence'] as const) {
+            if (!order.includes(kind)) order.push(kind)
+        }
 
-            const elemSchema = this.generateElementSchema(element)
-            properties[elemName] = elemSchema
+        for (const kind of order) {
+            if (kind === 'element') {
+                for (const element of sequence.elements) {
+                    const elemName = element.name || element.ref?.split(':').pop() || ''
+                    if (!elemName) continue
 
-            // Determine if required
-            const minOccurs = element.minOccurs ?? 1
-            if (minOccurs > 0) {
-                required.push(elemName)
+                    const elemSchema = this.generateElementSchema(element)
+                    properties[elemName] = elemSchema
+
+                    // Determine if required
+                    const minOccurs = element.minOccurs ?? 1
+                    if (minOccurs > 0) {
+                        required.push(elemName)
+                    }
+                }
+            } else if (kind === 'choice') {
+                for (const choice of sequence.choices) {
+                    this.addNestedChoiceToSchema(schema, properties, choice)
+                }
+            } else if (kind === 'group') {
+                for (const group of sequence.groups) {
+                    this.addGroupToSchema(properties, required, group)
+                }
+            } else {
+                for (const nestedSeq of sequence.sequences) {
+                    this.addSequenceToSchema(schema, properties, required, nestedSeq)
+                }
             }
-        }
-
-        // Add nested choices
-        for (const choice of sequence.choices) {
-            this.addNestedChoiceToSchema(schema, properties, choice)
-        }
-
-        // Add group references
-        for (const group of sequence.groups) {
-            this.addGroupToSchema(properties, required, group)
-        }
-
-        // Add nested sequences
-        for (const nestedSeq of sequence.sequences) {
-            this.addSequenceToSchema(schema, properties, required, nestedSeq)
         }
 
         // Handle xs:any

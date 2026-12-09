@@ -463,18 +463,6 @@
     "EventType": {
       "type": "object",
       "properties": {
-        "SupplementalProperty": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/DescriptorType"
-          }
-        },
-        "EssentialProperty": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/DescriptorType"
-          }
-        },
         "SelectionInfo": {
           "$ref": "#/$defs/SelectionInfoType"
         },
@@ -486,6 +474,18 @@
         },
         "ReplacePresentation": {
           "$ref": "#/$defs/AlternativeMPDReplaceEventType"
+        },
+        "SupplementalProperty": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DescriptorType"
+          }
+        },
+        "EssentialProperty": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DescriptorType"
+          }
         },
         "$value": {
           "type": "string"
