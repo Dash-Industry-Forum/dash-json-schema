@@ -14,6 +14,7 @@
 import { XMLParser } from 'fast-xml-parser'
 import { MPDConverter } from './mpd-converter'
 import { SchemaAnalyzer } from './schema-analyzer'
+import { WELL_KNOWN_NAMESPACES } from './types'
 import * as fs from 'fs'
 import * as path from 'path'
 
@@ -227,7 +228,8 @@ export class PatchConverter {
         // Check if content is an XML element or plain text
         if (content.startsWith('<')) {
             // XML element payload — convert to JSON
-            const elementJson = this.convertXmlFragmentToJson(content, sel)
+            // sel targets the element being replaced; its parent is the payload context
+            const elementJson = this.convertXmlFragmentToJson(content, sel, this.parentSelector(sel))
             if (elementJson) {
                 Object.assign(result, elementJson)
             } else {
@@ -264,7 +266,11 @@ export class PatchConverter {
 
         // Check if content is XML element or text
         if (content.startsWith('<')) {
-            const elementJson = this.convertXmlFragmentToJson(content, sel)
+            // With pos before/after, sel targets a sibling; otherwise the parent
+            const parentSel = result.pos === 'before' || result.pos === 'after'
+                ? this.parentSelector(sel)
+                : sel
+            const elementJson = this.convertXmlFragmentToJson(content, sel, parentSel)
             if (elementJson) {
                 Object.assign(result, elementJson)
             } else {
@@ -281,7 +287,11 @@ export class PatchConverter {
      * Convert an XML fragment (like `<S t="123" d="456"/>`) to JSON.
      * Returns an object like { S: { t: 123, d: 456 } }.
      */
-    private convertXmlFragmentToJson(xmlFragment: string, sel: string): Record<string, unknown> | null {
+    private convertXmlFragmentToJson(
+        xmlFragment: string,
+        sel: string,
+        parentSel: string = sel
+    ): Record<string, unknown> | null {
         try {
             // Parse the XML fragment
             const parsed = this.xmlParser.parse(xmlFragment)
@@ -294,12 +304,101 @@ export class PatchConverter {
             const elementName = keys[0]
             const elementNode = parsed[elementName]
 
+            // A single DASH element payload follows the MPD JSON mapping (arrays,
+            // simpleContent wrapping, type coercion) of its position in the MPD.
+            if (keys.length === 1 && !Array.isArray(elementNode) && !this.hasExtensionContent(parsed)) {
+                const mapped = this.convertFragmentWithMpdMapping(xmlFragment, elementName, parentSel)
+                if (mapped) {
+                    return { [elementName]: mapped }
+                }
+            }
+
             // Convert element to JSON using schema info
             const jsonElement = this.convertElementToJson(elementName, elementNode, sel)
             return { [elementName]: jsonElement }
         } catch {
             return null
         }
+    }
+
+    /**
+     * Convert a DASH element payload with the MPD XML→JSON mapping by placing the
+     * fragment at its position in a skeleton MPD (ancestors taken from parentSel)
+     * and extracting the converted element. Returns null if not applicable.
+     */
+    private convertFragmentWithMpdMapping(
+        xmlFragment: string,
+        elementName: string,
+        parentSel: string
+    ): Record<string, unknown> | null {
+        const steps = this.selectorElementNames(parentSel)
+        if (steps[0] !== 'MPD' || !steps.every(step => /^[A-Za-z_][\w.-]*$/.test(step))) {
+            return null
+        }
+        const ancestors = steps.slice(1)
+
+        const xml =
+            `<MPD xmlns="${WELL_KNOWN_NAMESPACES.DASH}">` +
+            ancestors.map(name => `<${name}>`).join('') +
+            xmlFragment +
+            ancestors.slice().reverse().map(name => `</${name}>`).join('') +
+            '</MPD>'
+
+        const converted = this.mpdConverter.convert(xml)
+        if (!converted.success || !converted.json) return null
+
+        let node: unknown = converted.json
+        for (const name of [...ancestors, elementName]) {
+            if (typeof node !== 'object' || node === null) return null
+            let child = (node as Record<string, unknown>)[name]
+            if (Array.isArray(child)) {
+                // The skeleton holds exactly one element per level
+                if (child.length !== 1) return null
+                child = child[0]
+            }
+            node = child
+        }
+
+        if (typeof node !== 'object' || node === null || Array.isArray(node)) return null
+        return node as Record<string, unknown>
+    }
+
+    /**
+     * True if a parsed fragment contains namespace-prefixed names or a
+     * default-namespace declaration other than the DASH MPD namespace.
+     */
+    private hasExtensionContent(node: unknown): boolean {
+        if (Array.isArray(node)) {
+            return node.some(item => this.hasExtensionContent(item))
+        }
+        if (typeof node !== 'object' || node === null) return false
+        for (const [key, value] of Object.entries(node)) {
+            if (key.includes(':')) return true
+            if (key === '@_xmlns') {
+                if (value !== WELL_KNOWN_NAMESPACES.DASH) return true
+                continue
+            }
+            if (this.hasExtensionContent(value)) return true
+        }
+        return false
+    }
+
+    /**
+     * Element names of the steps of a selector, without predicates.
+     */
+    private selectorElementNames(sel: string): string[] {
+        return sel
+            .replace(/\[(?:'[^']*'|"[^"]*"|[^\]'"])*\]/g, '')
+            .split('/')
+            .filter(step => step && !step.startsWith('@'))
+    }
+
+    /**
+     * Selector of the parent of the element targeted by sel.
+     */
+    private parentSelector(sel: string): string {
+        const steps = this.selectorElementNames(sel)
+        return '/' + steps.slice(0, -1).join('/')
     }
 
     /**
@@ -328,6 +427,11 @@ export class PatchConverter {
             if (key === '#text') {
                 // Text content -> $value
                 result['$value'] = String(value)
+                continue
+            }
+
+            if (key === '@_xmlns' && value === WELL_KNOWN_NAMESPACES.DASH) {
+                // DASH MPD namespace declaration — not an attribute
                 continue
             }
 
